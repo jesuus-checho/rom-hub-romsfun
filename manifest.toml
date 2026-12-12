@@ -1,0 +1,10 @@
+[plugin]
+slug = "romsfun"
+name = "RomsFun"
+version = "0.1.0"
+description = "Buscador de ROMs en RomsFun.com"
+author = "Jesus"
+
+capabilities = ["search"]
+
+network = ["romsfun.com", "www.romsfun.com"]
