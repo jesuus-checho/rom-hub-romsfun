@@ -1,4 +1,5 @@
 import re
+import sys
 from typing import List, Optional
 from urllib.parse import urljoin, quote_plus
 from rom_hub_sdk import SearchProvider, SearchResult
@@ -6,7 +7,6 @@ from rom_hub_sdk import SearchProvider, SearchResult
 class Search(SearchProvider):
     def search(self, query: str, platform: Optional[str], limit: int) -> List[SearchResult]:
         encoded_query = quote_plus(query)
-        # URL correcta de WordPress
         search_url = f"https://romsfun.com/?s={encoded_query}"
 
         headers = {
@@ -27,7 +27,6 @@ class Search(SearchProvider):
                 href = match.group(1)
                 raw_title = match.group(2)
 
-                # FILTRO CLAVE: Solo aceptamos enlaces de juegos (terminan en .html)
                 if not href.endswith(".html"):
                     continue
 
@@ -54,6 +53,6 @@ class Search(SearchProvider):
             return results
 
         except Exception as e:
-            # Si hay error, lo registramos de forma segura
-            self.ctx.log.error(f"Error buscando en RomsFun: {e}")
+            # Usamos stderr para no corromper el JSON de Romarr
+            print(f"Error buscando en RomsFun: {e}", file=sys.stderr)
             return []
