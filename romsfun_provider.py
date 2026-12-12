@@ -8,6 +8,9 @@ class Search(SearchProvider):
     def search(self, query: str, platform: Optional[str], limit: int) -> List[SearchResult]:
         encoded_query = quote_plus(query)
         search_url = f"https://romsfun.com/?s={encoded_query}"
+        
+        # DEBUG: Avisamos de la URL exacta que vamos a visitar
+        sys.stderr.write(f"[DEBUG ROMSFUN] Buscando en URL: {search_url}\n")
 
         headers = {
             "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
@@ -18,10 +21,16 @@ class Search(SearchProvider):
             response = self.ctx.http.get(search_url, headers=headers, timeout=30)
             response.raise_for_status()
             html = response.text
+            
+            # DEBUG: Vemos cuánto HTML nos ha devuelto
+            sys.stderr.write(f"[DEBUG ROMSFUN] Status: {response.status_code} - Longitud del HTML: {len(html)}\n")
 
             results: List[SearchResult] = []
             pattern = re.compile(r'<a\s+[^>]*href="([^"]*(?:/roms/|/game/)[^"]*)"[^>]*>(.*?)</a>', re.IGNORECASE | re.DOTALL)
-            matches = pattern.finditer(html)
+            matches = list(pattern.finditer(html))
+            
+            # DEBUG: Vemos cuántos enlaces ha encontrado el regex
+            sys.stderr.write(f"[DEBUG ROMSFUN] Enlaces encontrados por regex: {len(matches)}\n")
 
             for match in matches:
                 href = match.group(1)
@@ -49,10 +58,12 @@ class Search(SearchProvider):
 
                 if len(results) >= limit:
                     break
+            
+            # DEBUG: Cuántos resultados finales vamos a devolver
+            sys.stderr.write(f"[DEBUG ROMSFUN] Resultados finales devueltos: {len(results)}\n")
 
             return results
 
         except Exception as e:
-            # Usamos stderr para no corromper el JSON de Romarr
-            print(f"Error buscando en RomsFun: {e}", file=sys.stderr)
+            sys.stderr.write(f"[DEBUG ROMSFUN] Error: {e}\n")
             return []
