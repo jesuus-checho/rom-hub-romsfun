@@ -1,4 +1,5 @@
 import re
+import html
 from typing import List, Optional
 from urllib.parse import urljoin, quote_plus
 from rom_hub_sdk import SearchProvider, SearchResult
@@ -14,41 +15,54 @@ class Search(SearchProvider):
         }
 
         try:
-            # QUITADO EL TIMEOUT: self.ctx.http.get no lo acepta en esta versión del SDK
             response = self.ctx.http.get(search_url, headers=headers)
-            
-            # Comprobación manual del código de estado por si acaso
             if response.status_code != 200:
                 return []
 
-            html = response.text
+            html_text = response.text
             results: List[SearchResult] = []
             
+            # Buscamos el título y la URL
             pattern = re.compile(r'<a\s+[^>]*href="([^"]*(?:/roms/|/game/)[^"]*)"[^>]*>(.*?)</a>', re.IGNORECASE | re.DOTALL)
-            matches = pattern.finditer(html)
+            matches = pattern.finditer(html_text)
+            
+            # Convertimos la búsqueda a minúsculas para comparar
+            query_words = query.lower().split()
 
             for match in matches:
                 href = match.group(1)
                 raw_title = match.group(2)
 
-                # Solo queremos los enlaces a juegos (que acaban en .html)
                 if not href.endswith(".html"):
                     continue
 
+                # Limpiamos etiquetas HTML y decodificamos entidades (como &amp;)
                 title = re.sub(r'<[^>]+>', '', raw_title).strip()
+                title = html.unescape(title)
 
                 if not title or len(title) < 3 or title.lower() in ["download", "descargar", "read more"]:
                     continue
+
+                # FILTRO ANTI-INTRUSOS: El título debe contener al menos una palabra de lo que buscamos
+                if not any(word in title.lower() for word in query_words):
+                    continue
+
+                # Extraemos la plataforma real de la URL (ej: playstation-4)
+                platform_detected = platform or "Unknown"
+                platform_match = re.search(r'/roms/([^/]+)/', href)
+                if platform_match:
+                    platform_detected = platform_match.group(1).replace("-", " ").title()
 
                 full_url = urljoin("https://romsfun.com", href)
 
                 result = SearchResult(
                     source_id=full_url,
                     title=title,
-                    platform=platform or "Unknown",
+                    platform=platform_detected,
                     url=full_url,
                 )
 
+                # Evitamos duplicados
                 if not any(r.url == full_url for r in results):
                     results.append(result)
 
@@ -58,5 +72,4 @@ class Search(SearchProvider):
             return results
 
         except Exception:
-            # Si algo falla, devolvemos lista vacía para no romper Romarr
             return []
