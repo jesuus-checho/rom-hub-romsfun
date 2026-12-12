@@ -44,7 +44,7 @@ class Search(SearchProvider):
                     continue
 
                 # FILTRO ANTI-INTRUSOS: El título debe contener al menos una palabra de lo que buscamos
-                if not any(word in title.lower() for word in query_words):
+                if not all(word in title.lower() for word in query_words):
                     continue
 
                 # Extraemos la plataforma real de la URL (ej: playstation-4)
