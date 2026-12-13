@@ -1,5 +1,4 @@
 import re
-import sys
 from typing import List, Optional
 from urllib.parse import urljoin, quote_plus
 from rom_hub_sdk import SearchProvider, SearchResult
@@ -8,28 +7,21 @@ class Search(SearchProvider):
     def search(self, query: str, platform: Optional[str], limit: int) -> List[SearchResult]:
         encoded_query = quote_plus(query)
         search_url = f"https://romsfun.com/?s={encoded_query}"
-        
-        sys.stderr.write(f"[ROMSFUN] Buscando: {query} | URL: {search_url}\n")
 
         headers = {
-            "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
-            "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8"
+            "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
         }
 
         try:
             response = self.ctx.http.get(search_url, headers=headers)
-            sys.stderr.write(f"[ROMSFUN] Status HTTP: {response.status_code} | Longitud HTML: {len(response.text)}\n")
-            
             if response.status_code != 200:
                 return []
 
             html_text = response.text
             results: List[SearchResult] = []
             
-            # Buscamos el patrón
             pattern = re.compile(r'<a\s+[^>]*href="([^"]*(?:/roms/|/game/)[^"]*)"[^>]*>(.*?)</a>', re.IGNORECASE | re.DOTALL)
-            matches = list(pattern.finditer(html_text))
-            sys.stderr.write(f"[ROMSFUN] Enlaces encontrados por Regex: {len(matches)}\n")
+            matches = pattern.finditer(html_text)
             
             query_words = query.lower().split()
 
@@ -49,29 +41,56 @@ class Search(SearchProvider):
                 if not all(word in title.lower() for word in query_words):
                     continue
 
+                full_url = urljoin("https://romsfun.com", href)
+                
+                # --- NUEVO: Intentar extraer el enlace de 1fichier ---
+                direct_url = self._extract_download_link(full_url, headers)
+                
+                # Si no encontramos enlace de 1fichier, usamos la página del juego como fallback
+                final_url = direct_url if direct_url else full_url
+
                 platform_detected = platform or "Unknown"
                 platform_match = re.search(r'/roms/([^/]+)/', href)
                 if platform_match:
                     platform_detected = platform_match.group(1).replace("-", " ").title()
 
-                full_url = urljoin("https://romsfun.com", href)
-
                 result = SearchResult(
-                    source_id=full_url,
+                    source_id=final_url,
                     title=title,
                     platform=platform_detected,
-                    url=full_url,
+                    url=final_url,
                 )
 
-                if not any(r.url == full_url for r in results):
+                if not any(r.url == final_url for r in results):
                     results.append(result)
 
                 if len(results) >= limit:
                     break
 
-            sys.stderr.write(f"[ROMSFUN] Resultados finales: {len(results)}\n")
             return results
 
-        except Exception as e:
-            sys.stderr.write(f"[ROMSFUN] ERROR FATAL: {e}\n")
+        except Exception:
             return []
+
+    def _extract_download_link(self, game_url: str, headers: dict) -> Optional[str]:
+        """Visita la página del juego y busca el enlace de 1fichier."""
+        try:
+            # La página de descarga suele ser /download/...
+            # Pero a veces está en la misma página del juego. Probamos ambas.
+            download_url = game_url.replace('/roms/', '/download/')
+            
+            response = self.ctx.http.get(download_url, headers=headers)
+            if response.status_code != 200:
+                # Si falla la página de descarga, probamos con la original
+                response = self.ctx.http.get(game_url, headers=headers)
+                if response.status_code != 200:
+                    return None
+            
+            html = response.text
+            # Buscamos cualquier enlace a 1fichier.com
+            match = re.search(r'https?://(?:www\.)?1fichier\.com/\?[^"\']+', html)
+            if match:
+                return match.group(0)
+            return None
+        except Exception:
+            return None
