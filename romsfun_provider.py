@@ -1,4 +1,5 @@
 import re
+import sys
 from typing import List, Optional
 from urllib.parse import urljoin, quote_plus
 from rom_hub_sdk import SearchProvider, SearchResult
@@ -7,21 +8,28 @@ class Search(SearchProvider):
     def search(self, query: str, platform: Optional[str], limit: int) -> List[SearchResult]:
         encoded_query = quote_plus(query)
         search_url = f"https://romsfun.com/?s={encoded_query}"
+        
+        sys.stderr.write(f"[ROMSFUN] Buscando: {query} | URL: {search_url}\n")
 
         headers = {
-            "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
+            "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
+            "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8"
         }
 
         try:
             response = self.ctx.http.get(search_url, headers=headers)
+            sys.stderr.write(f"[ROMSFUN] Status HTTP: {response.status_code} | Longitud HTML: {len(response.text)}\n")
+            
             if response.status_code != 200:
                 return []
 
             html_text = response.text
             results: List[SearchResult] = []
             
+            # Buscamos el patrón
             pattern = re.compile(r'<a\s+[^>]*href="([^"]*(?:/roms/|/game/)[^"]*)"[^>]*>(.*?)</a>', re.IGNORECASE | re.DOTALL)
-            matches = pattern.finditer(html_text)
+            matches = list(pattern.finditer(html_text))
+            sys.stderr.write(f"[ROMSFUN] Enlaces encontrados por Regex: {len(matches)}\n")
             
             query_words = query.lower().split()
 
@@ -37,7 +45,7 @@ class Search(SearchProvider):
                 if not title or len(title) < 3 or title.lower() in ["download", "descargar", "read more"]:
                     continue
 
-                # Filtro estricto (todas las palabras)
+                # Filtro estricto
                 if not all(word in title.lower() for word in query_words):
                     continue
 
@@ -61,7 +69,9 @@ class Search(SearchProvider):
                 if len(results) >= limit:
                     break
 
+            sys.stderr.write(f"[ROMSFUN] Resultados finales: {len(results)}\n")
             return results
 
-        except Exception:
+        except Exception as e:
+            sys.stderr.write(f"[ROMSFUN] ERROR FATAL: {e}\n")
             return []
