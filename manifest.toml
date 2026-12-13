@@ -7,12 +7,8 @@ author = "Jesus"
 rpp_version = "1"
 license = "MIT"
 
-# Declara la capacidad de búsqueda y apunta a la clase que la implementa.
-# El formato es "ruta.al.archivo:NombreDeLaClase".
 [capabilities]
 search = "romsfun_provider:Search"
 
-# Los permisos de red también se declaran en su propia sección.
 [permissions]
 network = ["romsfun.com", "www.romsfun.com"]
-write = ["/config/rom-hub/plugins/romsfun/"]
